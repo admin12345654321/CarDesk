@@ -1,0 +1,13 @@
+# build output
+build/
+*.apk
+*.idsig
+
+# signing key（金鑰不要進版控，build.ps1 會自動產生）
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.vscode/
