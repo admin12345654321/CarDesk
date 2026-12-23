@@ -11,3 +11,6 @@ build/
 .idea/
 *.iml
 .vscode/
+
+# 打包檔
+*.zip

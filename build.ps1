@@ -38,7 +38,7 @@ Write-Host '[1/6] aapt2 compile' -ForegroundColor Cyan
 Write-Host '[2/6] aapt2 link' -ForegroundColor Cyan
 $unsigned = Join-Path $build 'unsigned.apk'
 & $aapt2 link -o $unsigned -I $androidJar --manifest (Join-Path $app 'AndroidManifest.xml') `
-    --java $gen --min-sdk-version 26 --target-sdk-version 36 --auto-add-overlay (Join-Path $build 'res.zip')
+    --java $gen --min-sdk-version 23 --target-sdk-version 36 --auto-add-overlay (Join-Path $build 'res.zip')
 
 # 3. 編譯 Java
 Write-Host '[3/6] javac' -ForegroundColor Cyan
@@ -49,7 +49,7 @@ if ($LASTEXITCODE -ne 0) { throw 'javac 失敗' }
 # 4. dex
 Write-Host '[4/6] d8' -ForegroundColor Cyan
 $classFiles = @(Get-ChildItem -Path $classes -Recurse -Filter *.class | ForEach-Object { $_.FullName })
-& (Join-Path $bt 'd8.bat') --min-api 26 --lib $androidJar --output $dex $classFiles
+& (Join-Path $bt 'd8.bat') --min-api 23 --lib $androidJar --output $dex $classFiles
 if ($LASTEXITCODE -ne 0) { throw 'd8 失敗' }
 
 # 5. 把 classes.dex 塞進 APK
@@ -79,7 +79,9 @@ $out = Join-Path $root 'CarDesk.apk'
 $old2 = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 & $apksigner sign --ks $ks --ks-key-alias cardesk --ks-pass pass:cardesk123 `
-    --key-pass pass:cardesk123 --out $out $aligned 2>&1 | Out-Null
+    --key-pass pass:cardesk123 --min-sdk-version 23 `
+    --v1-signing-enabled true --v2-signing-enabled true `
+    --out $out $aligned 2>&1 | Out-Null
 $ErrorActionPreference = $old2
 if (-not (Test-Path $out)) { throw 'apksigner 失敗' }
 
