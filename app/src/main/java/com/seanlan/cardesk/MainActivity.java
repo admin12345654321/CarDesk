@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
 
     FrameLayout root;
     BgView bg;
-    TextView clock, dateTv, mediaState, tvWifi, tvBat;
+    TextView clock, dateTv, mediaState, mediaSub, tvWifi, tvBat;
     LinearLayout dots, dockBar;
     Pager pager;
     View quickPanel;
@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
         applyWindowFlags();
         if (keepOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        MediaWatcher.refreshNow();
         updateMediaState();
     }
 
@@ -354,18 +355,18 @@ public class MainActivity extends Activity {
         clock.setTextColor(Ui.lighten(Ui.ACCENT, 0.45f));
         clock.setIncludeFontPadding(false);
         clock.setGravity(Gravity.START | Gravity.BOTTOM);
+        clock.setSingleLine(true);
+        clock.setMaxLines(1);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 54);
         clock.setShadowLayer(Ui.dp(this, 20), 0, 0, Ui.alpha(Ui.ACCENT, 0x66));
-        if (Build.VERSION.SDK_INT >= 26) {
-            clock.setAutoSizeTextTypeUniformWithConfiguration(20, 110, 1, TypedValue.COMPLEX_UNIT_SP);
-        } else {
-            clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 54);
-        }
         v.addView(clock, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         dateTv = new TextView(this);
         dateTv.setTextColor(Ui.DIM);
         dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         dateTv.setLetterSpacing(0.14f);
+        dateTv.setSingleLine(true);
+        dateTv.setMaxLines(1);
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2);
         dl.topMargin = Ui.dp(this, 2);
         v.addView(dateTv, dl);
@@ -387,17 +388,21 @@ public class MainActivity extends Activity {
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t1 = new TextView(this);
-        t1.setText("媒 體");
-        t1.setTextColor(Ui.alpha(Ui.ACCENT, 235));
-        t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        t1.setLetterSpacing(0.30f);
         mediaState = new TextView(this);
         mediaState.setText("待機中");
         mediaState.setTextColor(Ui.TEXT);
-        mediaState.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        mediaState.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         mediaState.setSingleLine(true);
-        text.addView(t1);
+        mediaState.setMaxLines(1);
+        mediaState.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        mediaSub = new TextView(this);
+        mediaSub.setText("媒 體");
+        mediaSub.setTextColor(Ui.alpha(Ui.ACCENT, 225));
+        mediaSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        mediaSub.setSingleLine(true);
+        mediaSub.setMaxLines(1);
+        mediaSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(mediaSub);
         text.addView(mediaState);
         card.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -822,6 +827,25 @@ public class MainActivity extends Activity {
             }
         }));
 
+        list.addView(linkRow("音樂資訊（歌名／歌手）", notifGranted() ? "已授權" : "去授權", new Runnable() {
+            public void run() {
+                try {
+                    startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                } catch (Throwable t) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+                    } catch (Throwable t2) {
+                        toast("此車機找不到通知存取權頁面");
+                    }
+                }
+            }
+        }));
+        list.addView(linkRow("設為預設桌面", "開啟設定", new Runnable() {
+            public void run() {
+                openHomeSettings();
+            }
+        }));
+
         TextView tip = new TextView(this);
         tip.setText("小提示：長按任何大圖示＝更換 App；左右滑動＝換頁；頂部 ⚙ ＝設定。");
         tip.setTextColor(Ui.DIM);
@@ -951,6 +975,57 @@ public class MainActivity extends Activity {
         lp.bottomMargin = Ui.dp(this, 8);
         row.setLayoutParams(lp);
         return row;
+    }
+
+    View linkRow(String name, String value, final Runnable action) {
+        final LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.ripple(this, 0x0AFFFFFF, Ui.dp(this, 1), 0x14FFFFFF, Ui.dp(this, 12)));
+        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+        TextView t = new TextView(this);
+        t.setText(name);
+        t.setTextColor(Ui.TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView val = new TextView(this);
+        val.setText(value + "  ›");
+        val.setTextColor(Ui.ACCENT);
+        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        row.addView(val);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Ui.dp(this, 8);
+        row.setLayoutParams(lp);
+        return row;
+    }
+
+    boolean notifGranted() {
+        try {
+            String s = android.provider.Settings.Secure.getString(
+                    getContentResolver(), "enabled_notification_listeners");
+            return s != null && s.contains(getPackageName());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    void openHomeSettings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
+            return;
+        } catch (Throwable ignore) {
+        }
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+        } catch (Throwable t) {
+            toast("此車機沒有預設桌面設定頁，請按 Home 鍵或改用 ADB 指令");
+        }
     }
 
     // ---------------------------------------------------------------- 快捷面板
@@ -1113,10 +1188,12 @@ public class MainActivity extends Activity {
 
     void startTick() {
         tick = new Runnable() {
+            int n = 0;
             @Override
             public void run() {
                 updateClock();
                 updateStatus();
+                if (n++ % 3 == 0) MediaWatcher.refreshNow();
                 updateMediaState();
                 ui.postDelayed(this, 1000);
             }
@@ -1127,12 +1204,42 @@ public class MainActivity extends Activity {
     void updateClock() {
         Calendar c = Calendar.getInstance();
         String pattern = use24 ? (showSec ? "HH:mm:ss" : "HH:mm") : (showSec ? "h:mm:ss" : "h:mm");
-        if (clock != null) clock.setText(new SimpleDateFormat(pattern, Locale.US).format(c.getTime()));
+        if (clock != null) {
+            clock.setText(new SimpleDateFormat(pattern, Locale.US).format(c.getTime()));
+            fitClockSize();
+        }
         if (dateTv != null) {
             String d = new SimpleDateFormat("M月d日", Locale.CHINA).format(c.getTime());
             String w = new SimpleDateFormat("EEEE", Locale.CHINA).format(c.getTime());
             dateTv.setText(d + "  ·  " + w + "  ·  " + new SimpleDateFormat("yyyy", Locale.US).format(c.getTime()));
         }
+    }
+
+    /** 依實際欄寬把時鐘字級縮到剛好一行，永不換行、不裁切。 */
+    void fitClockSize() {
+        if (clock == null) return;
+        int avail = clock.getWidth() - clock.getPaddingLeft() - clock.getPaddingRight();
+        if (avail <= 0) {
+            clock.post(new Runnable() {
+                @Override
+                public void run() {
+                    fitClockSize();
+                }
+            });
+            return;
+        }
+        String s = clock.getText() == null ? "" : clock.getText().toString();
+        if (s.length() == 0) return;
+        float max = Ui.dp(this, 92), min = Ui.dp(this, 18);
+        android.graphics.Paint p = clock.getPaint();
+        float lo = min, hi = max;
+        for (int i = 0; i < 16; i++) {
+            float mid = (lo + hi) / 2f;
+            p.setTextSize(mid);
+            if (p.measureText(s) <= avail * 0.98f) lo = mid;
+            else hi = mid;
+        }
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, lo);
     }
 
     void updateStatus() {
@@ -1167,8 +1274,20 @@ public class MainActivity extends Activity {
             playing = am.isMusicActive();
         } catch (Throwable t) {
         }
-        mediaState.setText(playing ? "音樂播放中" : "待機中");
-        mediaState.setTextColor(playing ? Ui.alpha(Ui.ACCENT, 245) : Ui.alpha(Ui.TEXT, 200));
+        MediaInfo mi = MediaWatcher.STATE.get();
+        String title = mi == null ? "" : mi.title.trim();
+        String artist = mi == null ? "" : mi.artist.trim();
+        if (mediaSub != null) {
+            mediaSub.setText(artist.length() == 0 ? "媒 體" : artist);
+            mediaSub.setTextColor(playing ? Ui.alpha(Ui.ACCENT, 240) : Ui.alpha(Ui.ACCENT, 170));
+        }
+        if (title.length() > 0) {
+            mediaState.setText(title);
+            mediaState.setTextColor(playing ? Ui.alpha(Ui.TEXT, 245) : Ui.alpha(Ui.TEXT, 160));
+        } else {
+            mediaState.setText(playing ? "音樂播放中" : "待機中");
+            mediaState.setTextColor(playing ? Ui.alpha(Ui.ACCENT, 245) : Ui.alpha(Ui.TEXT, 200));
+        }
     }
 
     void mediaKey(int code) {
